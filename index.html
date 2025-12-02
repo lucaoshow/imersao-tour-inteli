@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VR Inteli Tour</title>
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v6.1.1/dist/aframe-extras.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <a-scene 
+        id="scene"
+        vr-mode-ui="enabled: true"
+        renderer="colorManagement: true; physicallyCorrectLights: true"
+        background="color: #000000">
+        
+        <!-- Camera with look controls for rotation -->
+        <a-camera 
+            id="camera"
+            look-controls="enabled: true"
+            wasd-controls="enabled: false"
+            position="0 1.6 0">
+            <a-cursor 
+                id="cursor"
+                visible="true"
+                geometry="primitive: ring; radiusInner: 0.02; radiusOuter: 0.03"
+                material="color: #4CC3D9; shader: flat"
+                animation__click="property: scale; startEvents: click; from: 0.8 0.8 0.8; to: 1 1 1; dur: 150"
+                animation__fusing="property: scale; startEvents: fusing; from: 1 1 1; to: 0.8 0.8 0.8; dur: 1500"
+                animation__mouseleave="property: scale; startEvents: mouseleave; from: 0.8 0.8 0.8; to: 1 1 1; dur: 150"
+                raycaster="objects: .clickable">
+            </a-cursor>
+        </a-camera>
+
+        <!-- Skybox (will be updated via JavaScript) -->
+        <a-sky id="skybox" radius="100"></a-sky>
+
+        <!-- Clickable object to transition forward (next scene) -->
+        <a-entity 
+            id="transition-forward"
+            class="clickable"
+            geometry="primitive: box"
+            material="color: #4CC3D9; opacity: 0.8; transparent: true"
+            position="1 1.5 -3"
+            scale="0.5 0.5 0.5"
+            animation__hover="property: scale; startEvents: mouseenter; to: 0.6 0.6 0.6; dur: 300"
+            animation__hoverout="property: scale; startEvents: mouseleave; to: 0.5 0.5 0.5; dur: 300"
+            animation__pulse="property: scale; to: 0.55 0.55 0.55; dur: 1000; loop: true; dir: alternate">
+        </a-entity>
+
+        <!-- Clickable object to transition backward (previous scene) -->
+        <a-entity 
+            id="transition-backward"
+            class="clickable"
+            geometry="primitive: box"
+            material="color: #FF6B6B; opacity: 0.8; transparent: true"
+            position="-1 1.5 -3"
+            scale="0.5 0.5 0.5"
+            animation__hover="property: scale; startEvents: mouseenter; to: 0.6 0.6 0.6; dur: 300"
+            animation__hoverout="property: scale; startEvents: mouseleave; to: 0.5 0.5 0.5; dur: 300"
+            animation__pulse="property: scale; to: 0.55 0.55 0.55; dur: 1000; loop: true; dir: alternate">
+        </a-entity>
+
+        <!-- Light -->
+        <a-light type="ambient" color="#ffffff" intensity="0.5"></a-light>
+        <a-light type="directional" position="0 1 1" intensity="0.5"></a-light>
+    </a-scene>
+
+    <script>
+        // Environment order with positions for transport objects
+        // Position format: "x y z" (e.g., "1 1.5 -3")
+        // forward: position of the forward button (blue)
+        // backward: position of the backward button (red)
+        const environments = [
+            { 
+                name: 'classroom', 
+                image: 'assets/classroom.jpeg',
+                forward: '2.75 1.6 3',      // Position for forward button
+                backward: '0 0 0'    // Position for backward button (not used in classroom)
+            },
+            { 
+                name: 'corridor1', 
+                image: 'assets/corridor1.jpeg',
+                forward: '0 1.6 3',      // Position for forward button
+                backward: '1.2 1.6 -3'     // Position for backward button
+            },
+            { 
+                name: 'stairs', 
+                image: 'assets/stairs.jpeg',
+                forward: '-0.75 3 3',      // Position for forward button
+                backward: '1 -0.5 3'     // Position for backward button
+            },
+            { 
+                name: 'corridor2', 
+                image: 'assets/corridor2.jpeg',
+                forward: '0.75 0.5 3',      // Position for forward button
+                backward: '1 0 -0.5'     // Position for backward button
+            },
+            { 
+                name: 'lab', 
+                image: 'assets/lab.jpeg',
+                forward: '0 0 0',      // Position for forward button (not used in lab)
+                backward: '1.5 1.6 -0.5'     // Position for backward button
+            }
+        ];
+
+        let currentEnvironmentIndex = 0;
+        let direction = 1; // 1 for forward, -1 for backward
+
+        // Initialize the scene when A-Frame is ready
+        function initScene() {
+            const skybox = document.querySelector('#skybox');
+            
+            // Set initial skybox
+            updateSkybox(environments[currentEnvironmentIndex].image);
+            
+            // Update button positions and visibility for initial environment
+            updateButtonPositions();
+            updateButtonVisibility();
+            
+            // Add click event listeners to transition objects
+            const transitionForward = document.querySelector('#transition-forward');
+            transitionForward.addEventListener('click', function() {
+                transitionEnvironment(1);
+            });
+
+            const transitionBackward = document.querySelector('#transition-backward');
+            transitionBackward.addEventListener('click', function() {
+                transitionEnvironment(-1);
+            });
+        }
+
+        // Update skybox texture
+        function updateSkybox(imagePath) {
+            const skybox = document.querySelector('#skybox');
+            skybox.setAttribute('src', imagePath);
+        }
+
+        // Update button positions based on current environment
+        function updateButtonPositions() {
+            const transitionForward = document.querySelector('#transition-forward');
+            const transitionBackward = document.querySelector('#transition-backward');
+            const currentEnv = environments[currentEnvironmentIndex];
+            
+            // Update forward button position
+            if (currentEnv.forward) {
+                transitionForward.setAttribute('position', currentEnv.forward);
+            }
+            
+            // Update backward button position
+            if (currentEnv.backward) {
+                transitionBackward.setAttribute('position', currentEnv.backward);
+            }
+        }
+
+        // Update button visibility based on current environment
+        function updateButtonVisibility() {
+            const transitionForward = document.querySelector('#transition-forward');
+            const transitionBackward = document.querySelector('#transition-backward');
+            
+            // Classroom (index 0): only forward button
+            if (currentEnvironmentIndex === 0) {
+                transitionForward.setAttribute('visible', true);
+                transitionBackward.setAttribute('visible', false);
+            }
+            // Lab (last environment, index 4): only backward button
+            else if (currentEnvironmentIndex === environments.length - 1) {
+                transitionForward.setAttribute('visible', false);
+                transitionBackward.setAttribute('visible', true);
+            }
+            // All other environments: both buttons
+            else {
+                transitionForward.setAttribute('visible', true);
+                transitionBackward.setAttribute('visible', true);
+            }
+        }
+
+        // Transition to next or previous environment
+        function transitionEnvironment(stepDirection) {
+            // Update direction based on the button clicked
+            direction = stepDirection;
+            
+            // Calculate next index
+            let nextIndex = currentEnvironmentIndex + direction;
+            
+            // Handle boundaries - reverse direction instead of looping
+            if (nextIndex >= environments.length) {
+                // At the end, reverse direction
+                direction = -1;
+                nextIndex = currentEnvironmentIndex - 1;
+            } else if (nextIndex < 0) {
+                // At the beginning, reverse direction
+                direction = 1;
+                nextIndex = currentEnvironmentIndex + 1;
+            }
+            
+            currentEnvironmentIndex = nextIndex;
+            const nextEnv = environments[currentEnvironmentIndex];
+            
+            // Update skybox
+            updateSkybox(nextEnv.image);
+            
+            // Update button positions and visibility for new environment
+            updateButtonPositions();
+            updateButtonVisibility();
+        }
+
+        // Wait for A-Frame scene to be loaded
+        const scene = document.querySelector('#scene');
+        scene.addEventListener('loaded', initScene);
+    </script>
+</body>
+</html>
+
